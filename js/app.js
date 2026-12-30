@@ -108,5 +108,5 @@ const of=$('#flowdemo');if(of){const N=48,M=N*N,id=(x,y)=>Math.max(0,Math.min(N-
  btn.onclick=run;sh.oninput=al.oninput=run;run()}
 
 // copy e-mail
-const cp=$('#copy');if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText(cp.dataset.v);cp.textContent='Copied'}catch{cp.textContent='Select the address above to copy it'}setTimeout(()=>cp.textContent='Copy address',2200)};
+const cp=$('#copy');if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText(cp.dataset.v);cp.textContent='Copied'}catch{cp.textContent='Select the address above to copy it'}setTimeout(()=>cp.textContent='Copy e-mail',2200)};
 }
