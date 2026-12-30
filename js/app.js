@@ -25,26 +25,31 @@ if(pages.length>1){
   addEventListener('hashchange',show);show();
 }
 
-// displacement field behind the coloured bands: the pointer pushes the vectors, as motion does in an image pair
+// gradient descent behind the coloured bands: short strokes point downhill on a loss surface, and dots follow them
+// to a minimum. The pointer digs a small valley of its own.
 $$('canvas.flow').forEach(c=>{
-  const g=c.getContext('2d');let w=0,h=0,mx=-999,my=-999,vx=0,vy=0,on=true,col;
-  const size=()=>{const r=c.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);if(!r.width)return;w=r.width;h=r.height;c.width=w*d;c.height=h*d;g.setTransform(d,0,0,d,0,0);col=css('--accent');draw(performance.now())};
-  const draw=t=>{t/=1000;g.clearRect(0,0,w,h);g.strokeStyle=col;g.lineCap='round';g.lineWidth=1.3;const s=w<600?26:34;
-    for(let y=s/2;y<h;y+=s)for(let x=s/2;x<w;x+=s){
-      const a=Math.sin(x/210+t*.22)+Math.cos(y/170-t*.17),b=Math.cos(x/250-t*.13)-Math.sin(y/190+t*.2);
-      const dx=x-mx,dy=y-my,k=Math.exp(-(dx*dx+dy*dy)/16000);
-      const u=a*5+k*vx,v=b*5+k*vy,m=Math.hypot(u,v);g.globalAlpha=Math.min(.12+m*.022,.6);
-      g.beginPath();g.moveTo(x-u/2,y-v/2);g.lineTo(x+u/2,y+v/2);g.stroke();
-      g.beginPath();g.arc(x+u/2,y+v/2,1.7,0,7);g.fillStyle=col;g.fill()}};
-  let last=0;const loop=t=>{if(on&&w&&t-last>40){last=t;vx*=.93;vy*=.93;draw(t)}requestAnimationFrame(loop)};
-  c.parentElement.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;if(mx>-900){const q=v=>Math.max(-34,Math.min(34,v));vx=q(vx+(x-mx)*.9);vy=q(vy+(y-my)*.9)}mx=x;my=y});
+  const g=c.getContext('2d');let w=0,h=0,mx=-999,my=-999,dig=0,on=true,col,dots=[];
+  const slope=(x,y,t)=>{let u=Math.sin(x/150+t*.05)+.6*Math.sin((x+y)/210),v=Math.sin(y/120-t*.04)+.6*Math.sin((x+y)/210);
+    const dx=mx-x,dy=my-y,k=dig*Math.exp(-(dx*dx+dy*dy)/22000)/45;return[u+dx*k,v+dy*k]};
+  const seed=()=>({x:Math.random()*w,y:Math.random()*h,p:[],n:0});
+  const step=(d,t)=>{const[u,v]=slope(d.x,d.y,t);d.p.push([d.x,d.y]);if(d.p.length>46)d.p.shift();d.x+=u*1.5;d.y+=v*1.5;d.n++;return Math.hypot(u,v)>.07&&d.n<420&&d.x>-20&&d.y>-20&&d.x<w+20&&d.y<h+20};
+  const size=()=>{const r=c.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);if(!r.width)return;w=r.width;h=r.height;c.width=w*d;c.height=h*d;g.setTransform(d,0,0,d,0,0);col=css('--accent');
+    dots=Array.from({length:Math.max(6,Math.round(w*h/42000))},seed);dots.forEach(q=>{for(let i=0;i<40;i++)step(q,0)});draw(performance.now(),true)};
+  const draw=(t,still)=>{t/=1000;g.clearRect(0,0,w,h);g.strokeStyle=g.fillStyle=col;g.lineCap='round';g.lineWidth=1.2;const s=w<600?26:34;
+    for(let y=s/2;y<h;y+=s)for(let x=s/2;x<w;x+=s){const[u,v]=slope(x,y,t),m=Math.hypot(u,v)||1,l=3+Math.min(m,2)*4;g.globalAlpha=.1+Math.min(m,2)*.09;
+      g.beginPath();g.moveTo(x-u/m*l,y-v/m*l);g.lineTo(x+u/m*l,y+v/m*l);g.stroke()}
+    g.lineWidth=2;dots.forEach((q,i)=>{if(!still&&!step(q,t)){dots[i]=seed();return}
+      for(let k=1;k<q.p.length;k++){g.globalAlpha=.42*k/q.p.length;g.beginPath();g.moveTo(...q.p[k-1]);g.lineTo(...q.p[k]);g.stroke()}
+      g.globalAlpha=.7;g.beginPath();g.arc(q.x,q.y,3.2,0,7);g.fill()})};
+  let last=0;const loop=t=>{if(on&&w&&t-last>40){last=t;dig*=.985;draw(t)}requestAnimationFrame(loop)};
+  c.parentElement.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect();mx=e.clientX-r.left;my=e.clientY-r.top;dig=1});
   new IntersectionObserver(e=>on=e[0].isIntersecting).observe(c);
   new ResizeObserver(size).observe(c);redraw.push(size);size();if(!calm)requestAnimationFrame(loop)});
 
 // bars: rows [name, value, label, highlighted]
 const bars=(el,rows)=>{const top=Math.max(...rows.map(r=>r[1]));el.innerHTML=rows.map(r=>`<div class="${r[3]?'hot':''}"><span>${r[0]}</span><i style="--v:0">${r[2]}</i></div>`).join('');
   const go=()=>$$('i',el).forEach((i,n)=>i.style.setProperty('--v',rows[n][1]/top));calm?go():requestAnimationFrame(()=>requestAnimationFrame(go))};
-const seg=(box,fn)=>{const b=$$('button',box);b.forEach((x,i)=>x.onclick=()=>{b.forEach(y=>y.setAttribute('aria-pressed',y===x));fn(i)});fn(0)};
+const seg=(box,fn,at=0)=>{const b=$$('button',box);b.forEach((x,i)=>x.onclick=()=>{b.forEach(y=>y.setAttribute('aria-pressed',y===x));fn(i)});b[at].click()};
 
 // glomeruli: five training runs
 const runs=$('#runs');if(runs){const R=[
@@ -56,7 +61,7 @@ const runs=$('#runs');if(runs){const R=[
  seg($('#runs .seg'),k=>{bars($('.bars',runs),R.map((r,i)=>['Run '+(i+1),r[0],r[0].toFixed(3),i===k]));$('.read',runs).textContent=R[k][1]})}
 
 // faces: autoencoder against VAE
-const vae=$('#vae');if(vae)seg($('.seg',vae),k=>{$$('img',vae).forEach((im,i)=>im.hidden=i!==k);$('.read',vae).textContent=k?'The VAE was trained so that its codes follow the same law as the random numbers. The decoder recognises them and draws faces.':'The plain autoencoder gives grey texture. Its real codes sit about 28 units from the origin, so these random numbers land where it never learned anything.'});
+$$('.vae').forEach(vae=>seg($('.seg',vae),k=>{$$('img',vae).forEach((im,i)=>im.hidden=i!==k);$('.read',vae).textContent=k?'The VAE was trained so that its codes follow the same law as the random numbers. The decoder recognises them and draws faces.':'The plain autoencoder gives grey texture. Its real codes sit about 28 units from the origin, so these random numbers land where it never learned anything.'},1));
 
 // fungi: methods against the baseline
 const fun=$('#fungi');if(fun)bars($('.bars',fun),[['Water alone (baseline)',1.019,'1.019'],['PLS',.872,'0.872'],['Ridge',.851,'0.851'],['PCR',.837,'0.837'],['Lasso',.825,'0.825'],['Stepwise (BIC)',.789,'0.789',1]]);
